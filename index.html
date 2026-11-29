@@ -276,11 +276,15 @@ const CATS = [
   { id: 'drink', n: '飲み物', e: '🥤', c: '#0a9a9a' },
   { id: 'frozen', n: '冷凍・アイス', e: '🧊', c: '#2f8fd9' },
   { id: 'daily', n: '日用品', e: '🧻', c: '#6a78d1' },
+  { id: 'online', n: 'オンライン', e: '📦', c: '#e8710a' },
   { id: 'other', n: 'その他', e: '🛒', c: '#7a8291' },
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
 const emo = (name, cat) => cat === 'dairy' && !/卵|たまご/.test(name) ? (/豆腐|厚揚げ|油揚げ|納豆/.test(name) ? '🧈' : '🥛') : CAT[cat].e;
+const ONLINE_RE = /amazon|アマゾン|楽天|rakuten|yahoo|ヤフー|lohaco|ロハコ|ヨドバシ|ネットスーパー|通販|オンライン|online|iherb|メルカリ|qoo10|shein|zozo/i;
+const isOnline = st => !!st && ONLINE_RE.test(st);
 const GUESS = [
+  ['online', /amazon|アマゾン|楽天|通販|ネットで|オンラインで|定期便|定期おトク便/i],
   ['frozen', /冷凍|アイス|モナカ|チャーハン|氷/],
   ['season', /醤油|しょうゆ|味噌|みそ|みりん|料理酒|めんつゆ|ポン酢|マヨ|ケチャップ|ソース$|ウスター|オイスター|ごま油|サラダ油|米油|オリーブ|こしょう|胡椒|七味|おろし|だし|鶏ガラ|コンソメ|ラー油|^酢|のタレ|のたれ|ドレッシング|片栗粉|レモン汁|砂糖|^塩|豆板醤|わさび|からし|はちみつ|バター|ルー$|ルウ$|小麦粉|パン粉/],
   ['meat', /肉|豚|鶏|牛|どり|ささみ|ひき|ミンチ|ベーコン|ハム|ウインナー|ソーセージ|鮭|さけ|サーモン|さば|鯖|あじ|ぶり|まぐろ|刺身|えび|海老|いか|たこ|あさり|しらす|たらこ|明太子$|魚/],
@@ -421,6 +425,7 @@ const HEAD = [
   ['drink', /^(飲み物|飲料|ドリンク|飲料・酒)$/],
   ['frozen', /^(冷凍|冷凍食品|冷凍・アイス|アイス|冷凍品)$/],
   ['daily', /^(日用品|雑貨|生活用品|日用雑貨|消耗品)$/],
+  ['online', /^(オンライン|ネット|通販|ネット通販|ネットで買う|オンラインで買う|ネット注文|amazon|アマゾン|楽天)$/i],
   ['other', /^(その他|他|そのほか)$/],
 ];
 const headCat = t => {
@@ -478,7 +483,7 @@ function applyParsed(list, replace) {
     const r = addItem({ name: p.name, qty: p.qty, unit: p.unit }, false);
     if (!r) continue;
     added++;
-    if (r.how === 'new') { if (p.memo) r.it.memo = p.memo; if (p.cat && !known) { r.it.cat = p.cat; memOf(r.it.name).cat = p.cat; } }
+    if (r.how === 'new') { if (p.memo) r.it.memo = p.memo; if (p.cat && !known) { r.it.cat = p.cat; memOf(r.it.name).cat = p.cat; } else if (p.cat === 'online') r.it.cat = 'online'; }
   }
   if (replace) { const n = state.items.length; state.items = state.items.filter(i => i.done || keep.has(norm(i.name))); removed = n - state.items.length; }
   return { added, updated, removed };
@@ -634,7 +639,7 @@ function renderStores() {
     const recs = state.prices.filter(r => r.store === st).sort((a, b) => b.day.localeCompare(a.day));
     const spent = state.trips.filter(t => t.store === st && t.day.startsWith(ym)).reduce((a, t) => a + t.total, 0);
     h += `<div class="store"><div class="hd"><b>${esc(st)}</b>${spent ? `<small>今月 ${yen(spent)}</small>` : ''}</div>
-      <div class="btnrow"><a class="btn" target="_blank" rel="noopener" href="${gq(st + ' ' + area + ' チラシ')}">📰 チラシ</a><a class="btn" target="_blank" rel="noopener" href="${gmap(st + ' ' + area)}">📍 地図</a><button class="primary" data-act="price-new" data-store="${esc(st)}">＋ 安いものを記録</button></div>
+      <div class="btnrow">${isOnline(st) ? `<a class="btn" target="_blank" rel="noopener" href="${gq(st + ' セール 今日')}">🔎 セールを検索</a>` : `<a class="btn" target="_blank" rel="noopener" href="${gq(st + ' ' + area + ' チラシ')}">📰 チラシ</a><a class="btn" target="_blank" rel="noopener" href="${gmap(st + ' ' + area)}">📍 地図</a>`}<button class="primary" data-act="price-new" data-store="${esc(st)}">＋ 安いものを記録</button></div>
       ${recs.length ? `<ul>${recs.map(r => { const b = bestPrice(r.name), multi = new Set(state.prices.filter(x => norm(x.name) === norm(r.name)).map(x => x.store)).size > 1;
         return `<li class="mrow"><button class="body" data-act="price-edit" data-id="${r.id}"><span class="tx"><b>${esc(r.name)}</b><small>${esc([r.note, fmtShort(r.day)].filter(Boolean).join('・'))}</small></span></button>${multi && b.id === r.id ? '<span class="best">最安</span>' : ''}<span class="yen">${yen(r.price)}</span><button class="add" data-act="price-add" data-id="${r.id}" aria-label="${esc(r.name)}をリストに追加">＋</button></li>`; }).join('')}</ul>` : `<p class="note" style="margin:10px 0 6px">まだ記録がありません。「卵 ¥198」のように、このお店で安かったものを残せます。</p>`}</div>`;
   }
@@ -745,7 +750,8 @@ function editItem(id) {
     <div class="acts"><button type="button" class="danger" data-act="del-item" data-id="${it.id}">削除</button><button class="primary wide">保存</button></div>`, {
     submit(fd) {
       const name = String(fd.get('name')).trim(); if (!name) return;
-      it.name = name; it.qty = +fd.get('qty') > 0 ? +fd.get('qty') : 1; it.unit = String(fd.get('unit')).trim(); it.cat = fd.get('cat') || it.cat; it.store = fd.get('store') || ''; it.memo = String(fd.get('memo')).trim();
+      it.name = name; it.qty = +fd.get('qty') > 0 ? +fd.get('qty') : 1; it.unit = String(fd.get('unit')).trim(); const newCat = fd.get('cat') || it.cat, newStore = fd.get('store') || '';
+      it.cat = newCat === it.cat && isOnline(newStore) && !isOnline(it.store) ? 'online' : newCat; it.store = newStore; it.memo = String(fd.get('memo')).trim();
       const m = memOf(name); m.cat = it.cat; if (it.unit) m.unit = it.unit; m.store = it.store;
       closeSheet(); commit();
     }
